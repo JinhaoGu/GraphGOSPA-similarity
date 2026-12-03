@@ -27,7 +27,11 @@ from graphgospa_gp import (DATASETS, NotPositiveDefiniteError, cached_pairwise_d
 
 # Relative negative eigenvalue mass below which a distance matrix counts as
 # negative type (round-off level for double precision eigenvalues).
-NEGATIVE_TYPE_TOL = 1e-10
+# Largest negative-type violation accepted. The PDHG solver's small errors
+# (relative tol on each distance) give violations of about 1e-8 to 1e-7 where
+# the exact matrix has 1e-17, so it gets a looser threshold; non-negative-type
+# epsilons have violations of 1e-5 and more.
+NEGATIVE_TYPE_TOL = {"highs": 1e-10, "pdhg": 1e-6}
 
 
 def parse_args():
@@ -45,7 +49,10 @@ def parse_args():
     ap.add_argument("--allow-indefinite", action="store_true",
                     help="also use epsilons whose distance matrix is not of negative type")
     ap.add_argument("--optimizer", choices=["lbfgs", "adam"], default="lbfgs")
-    ap.add_argument("--n-jobs", type=int, default=-1, help="processes for the distances")
+    ap.add_argument("--solver", choices=["highs", "pdhg"], default="highs",
+                    help="highs: exact LP on CPU; pdhg: batched GPU solver")
+    ap.add_argument("--tol", type=float, default=1e-3, help="relative gap for --solver pdhg")
+    ap.add_argument("--n-jobs", type=int, default=-1, help="processes for --solver highs")
     ap.add_argument("--cache-dir", default="cache")
     ap.add_argument("--out-dir", default="results")
     return ap.parse_args()
@@ -66,15 +73,18 @@ def main():
 
     distances, violations = {}, {}
     for eps in args.epsilon:
-        path = Path(args.cache_dir) / f"{args.dataset}_c{args.c:g}_p{args.p:g}_eps{eps:g}.npy"
+        tag = "" if args.solver == "highs" else f"_pdhg{args.tol:g}"
+        path = Path(args.cache_dir) / f"{args.dataset}_c{args.c:g}_p{args.p:g}_eps{eps:g}{tag}.npy"
         t0 = time.time()
         distances[eps] = cached_pairwise_distances(path, graphs, c=args.c, p=args.p,
-                                                   epsilon=eps, n_jobs=args.n_jobs)
+                                                   epsilon=eps, solver=args.solver,
+                                                   tol=args.tol, n_jobs=args.n_jobs,
+                                                   compile=args.solver == "pdhg")
         violation = negative_type_violation(distances[eps] ** args.power)
         violations[eps] = violation
         print(f"distances eps={eps:g}: {time.time() - t0:.1f} s ({path}), "
               f"negative-type violation {violation:.1e}")
-        if violation > NEGATIVE_TYPE_TOL and not args.allow_indefinite:
+        if violation > NEGATIVE_TYPE_TOL[args.solver] and not args.allow_indefinite:
             print(f"  eps={eps:g} skipped: the similarity can be indefinite")
             del distances[eps]
     if not distances:
@@ -118,7 +128,8 @@ def main():
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     eps_tag = "-".join(f"{e:g}" for e in args.epsilon)
-    name = out / f"{args.dataset}_{args.backend}_eps{eps_tag}.json"
+    tag = "" if args.solver == "highs" else f"_pdhg{args.tol:g}"
+    name = out / f"{args.dataset}_{args.backend}_eps{eps_tag}{tag}.json"
     name.write_text(json.dumps({"args": vars(args), "negative_type_violation": violations,
                                 "summary": summary, "splits": splits},
                                indent=1))

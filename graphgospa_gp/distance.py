@@ -30,14 +30,29 @@ def _distances(pairs, c, p, epsilon, method):
     return [graph_gospa(g1, g2, c, p, epsilon, method) for g1, g2 in pairs]
 
 
-def pairwise_distances(graphs, graphs2=None, *, c, p, epsilon, method="highs-ipm",
-                       n_jobs=-1, verbose=0):
+def pairwise_distances(graphs, graphs2=None, *, c, p, epsilon, solver="highs",
+                       method="highs-ipm", n_jobs=-1, verbose=0, tol=1e-3, batch=4096,
+                       device=None, compile=False):
     """Matrix of graph GOSPA distances.
 
     With graphs2=None the result is the symmetric len(graphs) x len(graphs)
     matrix; only the upper triangle is solved. Otherwise it is
-    len(graphs) x len(graphs2). n_jobs follows joblib (-1 = all cores).
+    len(graphs) x len(graphs2).
+
+    solver="highs" (default): exact LP optimum with SciPy HiGHS, in n_jobs
+        processes (joblib; -1 = all cores).
+    solver="pdhg": batched first-order solver in PyTorch, for a GPU. It solves
+        `batch` pairs at a time and stops a pair when its certified relative
+        gap is below `tol` (on the p-th power of the distance). The value is
+        that of a feasible transport plan, so it is never below the optimum.
+        Needs torch; device defaults to CUDA when available. compile=True uses
+        torch.compile (faster on long runs, slow to start).
     """
+    if solver == "pdhg":
+        return _pairwise_pdhg(graphs, graphs2, c=c, p=p, epsilon=epsilon, tol=tol,
+                              batch=batch, device=device, compile=compile)
+    if solver != "highs":
+        raise ValueError(f"unknown solver {solver!r}; use 'highs' or 'pdhg'")
     if graphs2 is None:
         rows, cols = np.triu_indices(len(graphs), k=1)
         shape = (len(graphs), len(graphs))
@@ -60,6 +75,18 @@ def pairwise_distances(graphs, graphs2=None, *, c, p, epsilon, method="highs-ipm
     if graphs2 is None:
         D += D.T
     return D
+
+
+def _pairwise_pdhg(graphs, graphs2, *, c, p, epsilon, tol, batch, device, compile):
+    import torch
+
+    from .graph_gospa_pdhg import pairwise_gpu
+    if device is None:
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    # the solver returns graph GOSPA^p
+    Dp = pairwise_gpu(graphs, graphs2, batch=batch, c=c, p=p, eps=epsilon, tol=tol,
+                      device=device, compile=compile)
+    return np.clip(Dp, 0, None) ** (1 / p)
 
 
 def cached_pairwise_distances(path, graphs, **kwargs):

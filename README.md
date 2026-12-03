@@ -33,6 +33,7 @@ from graphgospa_gp.torch_gp import GraphGOSPAGP        # or .gpytorch_gp, .gpflo
 smiles, y = load_dataset("FreeSolv")                   # or your own SMILES and targets
 graphs = molecules_to_graphs(smiles, c=3.0)            # atom type -> node attribute
 D = pairwise_distances(graphs, c=3.0, p=2.0, epsilon=1.0, n_jobs=-1)
+# on a GPU: pairwise_distances(graphs, c=3.0, p=2.0, epsilon=1.0, solver="pdhg")
 
 idx = np.random.default_rng(0).permutation(len(y))
 train, test = idx[:500], idx[500:]
@@ -66,25 +67,40 @@ python scripts/run_regression.py --dataset FreeSolv --backend torch \
 It uses 20 random 80/20 splits. For each split it fits one GP per value of
 $\epsilon$ and keeps the one with the highest training log marginal likelihood.
 Distance matrices are cached in `cache/`, so later runs (for example with the
-other backend) skip the LPs. Datasets: `ESOL`, `FreeSolv`, `Lipophilicity`,
+other backend) skip the LPs. Add `--solver pdhg` to compute them on a GPU. Datasets: `ESOL`, `FreeSolv`, `Lipophilicity`,
 `Photoswitch` (in `graphgospa_gp/data/`).
 
 ## Cost of the distance matrix
 
-Each pair of molecules is one small LP solved with HiGHS (SciPy). Measured on
-a Colab high-RAM CPU VM (8 vCPU), with $c=3$, $p=2$, for one value of $\epsilon$:
+Each pair of molecules is one small LP. There are two solvers:
 
-| Dataset | Molecules | Mean / max atoms | Time per pair (1 core) | Pairs | Whole matrix |
+- `solver="highs"` (default): the exact optimum with HiGHS (SciPy), one CPU
+  process per core.
+- `solver="pdhg"`: a batched first-order solver (PDHG) in PyTorch that solves
+  thousands of pairs at once on a GPU (needs `torch`). It stops each pair when the certified
+  relative gap on $d^p$ is below `tol` (default $10^{-3}$). Its value comes
+  from a feasible plan, so it is never below the exact distance.
+
+Measured on Colab with $c=3$, $p=2$, for one value of $\epsilon$ (HiGHS on a
+high-RAM CPU VM with 8 vCPU; PDHG on an NVIDIA L4, `tol=1e-3`):
+
+| Dataset | Molecules | Mean / max atoms | Pairs | HiGHS, 8 vCPU | PDHG, L4 |
 |---|---:|---:|---:|---:|---:|
-| FreeSolv | 642 | 8.7 / 24 | 12 ms | 0.21 M | 9 min |
-| Photoswitch | 392 | – | – | 0.08 M | 14 min |
-| ESOL | 1128 | 13.3 / 55 | 28 ms | 0.64 M | 32–80 min (varies by VM) |
-| Lipophilicity | 4200 | 27.0 / 115 | 93 ms | 8.8 M | about 2–3 days (estimate) |
+| Photoswitch | 392 | – | 0.08 M | 14 min | – |
+| FreeSolv | 642 | 8.7 / 24 | 0.21 M | 9 min | 4.1 min |
+| ESOL | 1128 | 13.3 / 55 | 0.64 M | 32–80 min (varies by VM) | 16 min |
+| Lipophilicity | 4200 | 27.0 / 115 | 8.8 M | about 2–3 days (estimate) | – |
+
+The PDHG error does not change the GP. With `tol=1e-3` the largest relative
+error of a distance is $5 \times 10^{-4}$ on FreeSolv and ESOL, and the test
+RMSE on the 20 splits differs from the exact matrix by at most 0.0017
+(FreeSolv: 1.3400 vs 1.3402) and 0.0006 (ESOL: 0.6494 vs 0.6492). The small
+errors raise the negative-type violation from about $10^{-17}$ to $10^{-8}$ to
+$10^{-7}$, so the benchmark script accepts violations up to $10^{-6}$ for this
+solver. A smaller `tol` gave no better GP and was 2 to 2.5 times slower.
 
 The distance only depends on $(c, p, \epsilon)$, so each matrix is computed once
-per parameter setting. For larger graphs the GPU solver in
-[The-graph-GOSPA-metric](https://github.com/JinhaoGu/The-graph-GOSPA-metric)
-computes the same LP.
+per parameter setting.
 
 ## Results
 

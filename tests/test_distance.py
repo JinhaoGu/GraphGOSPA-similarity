@@ -44,3 +44,22 @@ def test_negative_type_violation():
     assert negative_type_violation(gap) < 1e-10
     assert negative_type_violation(gap ** 2) < 1e-10
     assert negative_type_violation(gap ** 4) > 1e-3
+
+
+def test_pdhg_matches_highs():
+    """The batched solver (run on the CPU here) gives an upper bound within tol."""
+    pytest.importorskip("torch")
+    smiles, _ = load_dataset("FreeSolv")
+    graphs = molecules_to_graphs(smiles[:16], c=C)
+    exact = pairwise_distances(graphs, c=C, p=P, epsilon=EPS, n_jobs=2)
+    tol = 1e-4
+    approx = pairwise_distances(graphs, c=C, p=P, epsilon=EPS, solver="pdhg", tol=tol,
+                                device="cpu")
+    assert np.allclose(approx, approx.T) and np.allclose(np.diag(approx), 0)
+    iu = np.triu_indices(len(graphs), 1)
+    a, e = approx[iu] ** P, exact[iu] ** P   # the gap is on the p-th power
+    assert np.all(a >= e - 1e-4 * np.maximum(e, 1))     # float32: allow a little below
+    assert np.all(a <= e * (1 + 2 * tol) + 1e-5)
+    cross = pairwise_distances(graphs[:3], graphs[3:], c=C, p=P, epsilon=EPS, solver="pdhg",
+                               tol=tol, device="cpu")
+    assert np.allclose(cross, approx[:3, 3:], rtol=2 * tol)
