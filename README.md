@@ -91,14 +91,14 @@ computes the same LP.
 Benchmark script with $c=3$, $p=2$, $p'=1$, 20 random 80/20 splits, mean ±
 standard error. In each split, $\epsilon$ is chosen by the training log
 marginal likelihood among the values of negative type in the sweep below
-(ESOL 0.6, 1.0; FreeSolv 0.2–1.2; Photoswitch 0.2–2.8). NLPD is on
+(ESOL 0.6, 1.0; FreeSolv 0.2–1.2; Photoswitch 0.2–4.0). NLPD is on
 standardised targets.
 
 | Dataset | RMSE | MAE | $R^2$ | NLPD | Chosen $\epsilon$ (splits) |
 |---|---:|---:|---:|---:|---|
 | ESOL | 0.651 ± 0.010 | 0.489 ± 0.006 | 0.902 ± 0.003 | 0.232 ± 0.036 | 1.0 (19), 0.6 (1) |
 | FreeSolv | 1.340 ± 0.067 | 0.885 ± 0.021 | 0.878 ± 0.011 | 0.269 ± 0.038 | 1.2 (20) |
-| Photoswitch | 21.79 ± 0.72 | 14.34 ± 0.32 | 0.887 ± 0.007 | 0.287 ± 0.023 | 2.8 (19), 2.4 (1) |
+| Photoswitch | 21.89 ± 0.77 | 14.30 ± 0.34 | 0.886 ± 0.007 | 0.285 ± 0.023 | 3.2 (15), 2.8 (3), 2.4 (1), 3.6 (1) |
 
 The PyTorch, GPyTorch and GPflow backends give the same numbers on every split.
 For comparison, [1] reports RMSE 0.66 ± 0.01 (ESOL), 1.37 ± 0.05 (FreeSolv)
@@ -116,9 +116,9 @@ the distance matrix is not of negative type). Data:
   of negative type. Above it, RMSE rises slowly and NLPD becomes erratic
   (1.9 at $\epsilon = 1.6$ and 2.8): some predictive variances fall below the
   noise variance.
-- **Photoswitch**: the distance is of negative type up to $\epsilon = 2.8$. RMSE
-  falls from 32.3 ($\epsilon = 0.2$) to 21.5 ($\epsilon = 2.0$) and is flat after
-  that; NLPD keeps falling slowly.
+- **Photoswitch**: the distance is of negative type up to $\epsilon = 4.0$. RMSE
+  falls from 32.3 ($\epsilon = 0.2$) to 21.5 ($\epsilon = 2.0$), is flat up to
+  3.6 and rises at 4.0 (22.2); NLPD is lowest at 3.2 (0.281).
 - **ESOL**: 0.660, 0.649 and 0.659 at $\epsilon$ = 0.6, 1.0, 1.4; 1.4 is not of
   negative type.
 - Where the similarity is indefinite, the optimum depends on the optimiser. At
@@ -136,7 +136,10 @@ the distance matrix is not of negative type). Data:
 | 1.6 | | 1.429* | 1.874* | 22.15 | 0.318 |
 | 2.0 | | 1.494* | 0.574* | **21.54** | 0.294 |
 | 2.4 | | 1.555* | 0.921* | 21.67 | 0.289 |
-| 2.8 | | 1.556* | 1.912* | 21.76 | **0.286** |
+| 2.8 | | 1.556* | 1.912* | 21.76 | 0.286 |
+| 3.2 | | | | 21.76 | **0.281** |
+| 3.6 | | | | 21.83 | 0.283 |
+| 4.0 | | | | 22.22 | 0.298 |
 
 \* not of negative type. Full table with standard errors: `python scripts/plot_epsilon_sweep.py docs/epsilon_sweep out.png`.
 
@@ -146,8 +149,9 @@ the distance matrix is not of negative type). Data:
   semidefinite for every $\ell$ when $d^{p'}$ is of negative type
   (Schoenberg). Graph GOSPA is not of negative type in general, but it can be
   on a given dataset. With $c=3$, $p=2$, $p'=1$ it is for $\epsilon \le 1.2$
-  on FreeSolv, $\epsilon \le 1.0$ on ESOL, and every tested $\epsilon \le 2.8$
-  on Photoswitch.
+  on FreeSolv, $\epsilon \le 1.0$ on ESOL, and every tested $\epsilon \le 4.0$
+  on Photoswitch. A smaller power helps: on FreeSolv, $d^{0.75}$ is of negative
+  type at $\epsilon$ = 1.6, 2.0 and 2.8, where $d$ is not.
   `negative_type_violation(D)` checks a distance matrix. The benchmark script
   skips values of $\epsilon$ that fail the check (`--allow-indefinite` keeps
   them). If a fit's covariance matrix is not positive definite,
