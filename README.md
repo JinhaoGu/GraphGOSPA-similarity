@@ -175,6 +175,30 @@ the distance matrix is not of negative type). Data:
 
 \* not of negative type. Full table with standard errors: `python scripts/plot_epsilon_sweep.py docs/epsilon_sweep out.png`.
 
+## Effect of the power $p'$
+
+$\exp(-d^{p'}/\ell)$ with $p' < 1$ is positive semidefinite for a wider range
+of $\epsilon$, because $d^{p'}$ is of negative type more often than $d$. With
+$p' = 0.75$ (`--power 0.75`, same distance matrices, PyTorch backend,
+[`docs/power_0.75`](docs/power_0.75)):
+
+| | $p' = 1$ | $p' = 0.75$ |
+|---|---|---|
+| FreeSolv, $\epsilon$ of negative type | 0.2–1.2 | all tested, 0.2–3.0 |
+| FreeSolv, best RMSE | 1.340 ($\epsilon$ = 1.2), NLPD 0.269 | 1.323 ($\epsilon$ = 1.6), NLPD 0.324 |
+| ESOL, $\epsilon$ of negative type | 0.6, 1.0 | 0.6, 1.0, 1.4 |
+| ESOL, best RMSE | 0.649 ($\epsilon$ = 1.0), NLPD 0.231 | 0.656 ($\epsilon$ = 1.0), NLPD 0.266 |
+| Lipophilicity, violation at $\epsilon$ = 1.0 | $5.8 \times 10^{-6}$ | $7 \times 10^{-7}$ |
+| Lipophilicity, RMSE at $\epsilon$ = 1.0 | 0.720, NLPD 0.856 | 0.718, NLPD 0.865 |
+
+At the same $\epsilon$, $p' = 0.75$ is worse for small $\epsilon$ and better
+for the $\epsilon$ where $p' = 1$ is not of negative type. Its best RMSE is
+about the same as that of $p' = 1$, and its NLPD is worse. When the
+likelihood chooses among both powers and all negative-type $\epsilon$, it
+picks $p' = 1$ on every split of FreeSolv and ESOL. So $p' = 1$ stays the
+default; $p' < 1$ is a way to keep the kernel positive semidefinite when a
+large $\epsilon$ is wanted.
+
 ## Notes
 
 - **Positive semidefiniteness.** $\exp(-d^{p'}/\ell)$ is positive
