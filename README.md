@@ -89,7 +89,7 @@ high-RAM CPU VM with 8 vCPU; PDHG on an NVIDIA L4, `tol=1e-3`):
 | Photoswitch | 392 | – | 0.08 M | 14 min | – |
 | FreeSolv | 642 | 8.7 / 24 | 0.21 M | 9 min | 4.1 min |
 | ESOL | 1128 | 13.3 / 55 | 0.64 M | 32–80 min (varies by VM) | 16 min |
-| Lipophilicity | 4200 | 27.0 / 115 | 8.8 M | about 2–3 days (estimate) | – |
+| Lipophilicity | 4200 | 27.0 / 115 | 8.8 M | about 2–3 days (estimate) | 5.4 h |
 
 The PDHG error does not change the GP. With `tol=1e-3` the largest relative
 error of a distance is $5 \times 10^{-4}$ on FreeSolv and ESOL, and the test
@@ -115,6 +115,19 @@ standardised targets.
 | ESOL | 0.651 ± 0.010 | 0.489 ± 0.006 | 0.902 ± 0.003 | 0.232 ± 0.036 | 1.0 (19), 0.6 (1) |
 | FreeSolv | 1.340 ± 0.067 | 0.885 ± 0.021 | 0.878 ± 0.011 | 0.269 ± 0.038 | 1.2 (20) |
 | Photoswitch | 21.89 ± 0.77 | 14.30 ± 0.34 | 0.886 ± 0.007 | 0.285 ± 0.023 | 3.2 (15), 2.8 (3), 2.4 (1), 3.6 (1) |
+| Lipophilicity* | 0.720 ± 0.006 | 0.534 ± 0.004 | 0.638 ± 0.005 | 0.856 ± 0.010 | 1.0 only |
+
+\* Lipophilicity: one value, $\epsilon = 1.0$, distances from the PDHG solver
+(`--solver pdhg`, `tol=1e-3`), PyTorch backend
+([`docs/results`](docs/results)). Its matrix has a negative-type violation of
+$5.8 \times 10^{-6}$, so the run used `--allow-indefinite`; all 20 fits were
+positive definite and no predictive variance was clipped. The violation comes
+from one eigenvalue of $-J D J/2$ ($-0.080$, against a largest of 1983).
+Replacing the 20 rows that carry most of its eigenvector by exact HiGHS
+values (PDHG error on them at most $5 \times 10^{-4}$) leaves it unchanged,
+so the exact distance is most likely also slightly short of negative type at
+this $\epsilon$ on all 4200 molecules. Random subsets of 300 to 500 molecules
+are of negative type.
 
 The PyTorch, GPyTorch and GPflow backends give the same numbers on every split.
 For comparison, [1] reports RMSE 0.66 ± 0.01 (ESOL), 1.37 ± 0.05 (FreeSolv)
