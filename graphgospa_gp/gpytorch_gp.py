@@ -122,7 +122,8 @@ class GraphGOSPAGP(GraphGOSPAGPBase):
 
     def hyperparameters(self):
         m = self.model
-        return {"variance": float(m.covar_module.outputscale),
-                "lengthscale": float(m.covar_module.base_kernel.lengthscale),
-                "noise": float(self.likelihood.noise),
-                "mean": float(m.mean_module.constant)}
+        with torch.no_grad():
+            return {"variance": m.covar_module.outputscale.item(),
+                    "lengthscale": m.covar_module.base_kernel.lengthscale.item(),
+                    "noise": self.likelihood.noise.item(),
+                    "mean": m.mean_module.constant.item()}

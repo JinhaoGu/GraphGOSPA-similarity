@@ -34,7 +34,7 @@ def parse_args():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dataset", choices=sorted(DATASETS), default="FreeSolv")
-    ap.add_argument("--backend", choices=["gpflow", "gpytorch"], default="gpytorch")
+    ap.add_argument("--backend", choices=["torch", "gpytorch", "gpflow"], default="gpytorch")
     ap.add_argument("--c", type=float, default=3.0, help="graph GOSPA node cost c")
     ap.add_argument("--p", type=float, default=2.0, help="graph GOSPA order p")
     ap.add_argument("--epsilon", type=float, nargs="+", default=[1.0],
@@ -55,20 +55,23 @@ def main():
     args = parse_args()
     if args.backend == "gpflow":
         from graphgospa_gp.gpflow_gp import GraphGOSPAGP
-    else:
+    elif args.backend == "gpytorch":
         from graphgospa_gp.gpytorch_gp import GraphGOSPAGP
+    else:
+        from graphgospa_gp.torch_gp import GraphGOSPAGP
 
     smiles, y = load_dataset(args.dataset)
     graphs = molecules_to_graphs(smiles, c=args.c)
     print(f"{args.dataset}: {len(smiles)} molecules")
 
-    distances = {}
+    distances, violations = {}, {}
     for eps in args.epsilon:
         path = Path(args.cache_dir) / f"{args.dataset}_c{args.c:g}_p{args.p:g}_eps{eps:g}.npy"
         t0 = time.time()
         distances[eps] = cached_pairwise_distances(path, graphs, c=args.c, p=args.p,
                                                    epsilon=eps, n_jobs=args.n_jobs)
         violation = negative_type_violation(distances[eps] ** args.power)
+        violations[eps] = violation
         print(f"distances eps={eps:g}: {time.time() - t0:.1f} s ({path}), "
               f"negative-type violation {violation:.1e}")
         if violation > NEGATIVE_TYPE_TOL and not args.allow_indefinite:
@@ -114,8 +117,10 @@ def main():
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    name = out / f"{args.dataset}_{args.backend}.json"
-    name.write_text(json.dumps({"args": vars(args), "summary": summary, "splits": splits},
+    eps_tag = "-".join(f"{e:g}" for e in args.epsilon)
+    name = out / f"{args.dataset}_{args.backend}_eps{eps_tag}.json"
+    name.write_text(json.dumps({"args": vars(args), "negative_type_violation": violations,
+                                "summary": summary, "splits": splits},
                                indent=1))
     print(f"wrote {name}")
 

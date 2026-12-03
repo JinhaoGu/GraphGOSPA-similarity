@@ -8,15 +8,15 @@ $$k(X, Y) = \lambda \exp\left(-\frac{d_p^{(c,\epsilon)}(X, Y)^{p'}}{\ell}\right)
 where $d_p^{(c,\epsilon)}$ is the LP graph GOSPA distance between the molecular
 graphs $X$ and $Y$. It penalises atoms of different types (cost $c$), unmatched
 atoms ($c^p/2$ each) and bond mismatches ($\epsilon^p$ times the bond order
-difference). The repository has two implementations of the same model:
-**GPyTorch** and **GPflow**.
+difference). The repository has three implementations of the same model:
+**plain PyTorch**, **GPyTorch** and **GPflow**. They give the same results.
 
 ## Install
 
 ```bash
 git clone https://github.com/JinhaoGu/GraphGOSPA-similarity
 cd GraphGOSPA-similarity
-pip install -e ".[gpytorch]"     # or ".[gpflow]", or ".[gpytorch,gpflow,test]"
+pip install -e ".[torch]"        # or ".[gpytorch]", ".[gpflow]", ".[torch,gpytorch,gpflow,test]"
 ```
 
 ## Usage
@@ -28,7 +28,7 @@ that matrix.
 ```python
 import numpy as np
 from graphgospa_gp import load_dataset, molecules_to_graphs, pairwise_distances
-from graphgospa_gp.gpytorch_gp import GraphGOSPAGP     # or graphgospa_gp.gpflow_gp
+from graphgospa_gp.torch_gp import GraphGOSPAGP        # or .gpytorch_gp, .gpflow_gp
 
 smiles, y = load_dataset("FreeSolv")                   # or your own SMILES and targets
 graphs = molecules_to_graphs(smiles, c=3.0)            # atom type -> node attribute
@@ -40,10 +40,17 @@ gp = GraphGOSPAGP(D, power=1.0).fit(train, y[train])   # fits lambda, ell, noise
 mean, var = gp.predict(test)                           # predictive mean and variance of y
 ```
 
-`GraphGOSPAGP` has the same interface in both backends: `fit`, `predict`,
-`nlpd`, `log_marginal_likelihood` and `hyperparameters`. The kernels
-themselves (`GraphGOSPAKernel`) can be used in your own GPyTorch or GPflow
-models.
+`GraphGOSPAGP` has the same interface in all three backends: `fit`,
+`predict`, `nlpd`, `log_marginal_likelihood` and `hyperparameters`.
+
+| Backend | Module | Needs | Optimiser |
+|---|---|---|---|
+| PyTorch | `graphgospa_gp.torch_gp` | `torch` | `torch.optim.LBFGS` (strong Wolfe), or Adam |
+| GPyTorch | `graphgospa_gp.gpytorch_gp` | `torch`, `gpytorch` | SciPy L-BFGS-B, or Adam |
+| GPflow | `graphgospa_gp.gpflow_gp` | `tensorflow`, `gpflow` | SciPy L-BFGS-B, or Adam |
+
+The PyTorch backend writes the exact GP out with a Cholesky factorisation. The
+GPyTorch and GPflow kernels (`GraphGOSPAKernel`) can be used in your own models.
 
 To predict new molecules, compute the distances between the new and the training
 molecules with `pairwise_distances(new_graphs, train_graphs, ...)`, or compute
@@ -52,8 +59,8 @@ one matrix over all molecules together.
 ### Benchmark script
 
 ```bash
-python scripts/run_regression.py --dataset FreeSolv --backend gpytorch \
-    --epsilon 0.4 0.8 1.2 1.6 2.0 2.4 2.8 --n-splits 20
+python scripts/run_regression.py --dataset FreeSolv --backend torch \
+    --epsilon 0.2 0.4 0.6 0.8 1.0 1.2 1.4 1.6 --n-splits 20
 ```
 
 It uses 20 random 80/20 splits. For each split it fits one GP per value of
@@ -70,7 +77,8 @@ a Colab high-RAM CPU VM (8 vCPU), with $c=3$, $p=2$, for one value of $\epsilon$
 | Dataset | Molecules | Mean / max atoms | Time per pair (1 core) | Pairs | Whole matrix |
 |---|---:|---:|---:|---:|---:|
 | FreeSolv | 642 | 8.7 / 24 | 12 ms | 0.21 M | 9 min |
-| ESOL | 1128 | 13.3 / 55 | 28 ms | 0.64 M | 80 min |
+| Photoswitch | 392 | – | – | 0.08 M | 14 min |
+| ESOL | 1128 | 13.3 / 55 | 28 ms | 0.64 M | 32–80 min (varies by VM) |
 | Lipophilicity | 4200 | 27.0 / 115 | 93 ms | 8.8 M | about 2–3 days (estimate) |
 
 The distance only depends on $(c, p, \epsilon)$, so each matrix is computed once
@@ -81,28 +89,65 @@ computes the same LP.
 ## Results
 
 Benchmark script with $c=3$, $p=2$, $p'=1$, 20 random 80/20 splits, mean ±
-standard error. Candidate values of $\epsilon$: 0.4, 0.8, 1.2 for FreeSolv and
-Photoswitch (larger values were not of negative type on FreeSolv and were
-skipped), 1.0 for ESOL. NLPD is on standardised targets.
+standard error. In each split, $\epsilon$ is chosen by the training log
+marginal likelihood among the values of negative type in the sweep below
+(ESOL 0.6, 1.0; FreeSolv 0.2–1.2; Photoswitch 0.2–2.8). NLPD is on
+standardised targets.
 
-| Dataset | RMSE | MAE | $R^2$ | NLPD | Chosen $\epsilon$ |
-|---|---:|---:|---:|---:|---:|
-| ESOL | 0.649 ± 0.010 | 0.488 ± 0.006 | 0.903 ± 0.003 | 0.231 ± 0.035 | 1.0 |
-| FreeSolv | 1.340 ± 0.067 | 0.885 ± 0.021 | 0.878 ± 0.011 | 0.269 ± 0.038 | 1.2 in 20/20 splits |
-| Photoswitch | 23.22 ± 0.41 | 15.65 ± 0.28 | 0.873 ± 0.005 | 0.358 ± 0.021 | 1.2 in 20/20 splits |
+| Dataset | RMSE | MAE | $R^2$ | NLPD | Chosen $\epsilon$ (splits) |
+|---|---:|---:|---:|---:|---|
+| ESOL | 0.651 ± 0.010 | 0.489 ± 0.006 | 0.902 ± 0.003 | 0.232 ± 0.036 | 1.0 (19), 0.6 (1) |
+| FreeSolv | 1.340 ± 0.067 | 0.885 ± 0.021 | 0.878 ± 0.011 | 0.269 ± 0.038 | 1.2 (20) |
+| Photoswitch | 21.79 ± 0.72 | 14.34 ± 0.32 | 0.887 ± 0.007 | 0.287 ± 0.023 | 2.8 (19), 2.4 (1) |
 
-The GPyTorch and GPflow implementations give the same numbers on every split.
+The PyTorch, GPyTorch and GPflow backends give the same numbers on every split.
 For comparison, [1] reports RMSE 0.66 ± 0.01 (ESOL), 1.37 ± 0.05 (FreeSolv)
-and 21.44 ± 0.68 (Photoswitch) with the original GPflow code, which chose
-$\epsilon$ by a grid search over [0, 3] and trained with Adam.
+and 21.44 ± 0.68 (Photoswitch), and NLPD 0.30, 0.27 and 0.33.
+
+## Effect of $\epsilon$
+
+![RMSE and NLPD against epsilon](docs/epsilon_sweep.png)
+
+Each point is one fixed $\epsilon$ (20 splits, GPyTorch backend; gray band:
+the distance matrix is not of negative type). Data:
+`docs/epsilon_sweep/`; figure: `scripts/plot_epsilon_sweep.py`.
+
+- **FreeSolv**: RMSE and NLPD are lowest at $\epsilon = 1.2$, the largest value
+  of negative type. Above it, RMSE rises slowly and NLPD becomes erratic
+  (1.9 at $\epsilon = 1.6$ and 2.8): some predictive variances fall below the
+  noise variance.
+- **Photoswitch**: the distance is of negative type up to $\epsilon = 2.8$. RMSE
+  falls from 32.3 ($\epsilon = 0.2$) to 21.5 ($\epsilon = 2.0$) and is flat after
+  that; NLPD keeps falling slowly.
+- **ESOL**: 0.660, 0.649 and 0.659 at $\epsilon$ = 0.6, 1.0, 1.4; 1.4 is not of
+  negative type.
+- Where the similarity is indefinite, the optimum depends on the optimiser. At
+  FreeSolv $\epsilon = 2.6$, one split of the PyTorch backend (torch L-BFGS)
+  ended at a degenerate point (mean RMSE 7.5), while SciPy L-BFGS-B gave 1.54.
+  Where it is of negative type, all backends agree to $10^{-4}$ in RMSE.
+
+| $\epsilon$ | ESOL RMSE | FreeSolv RMSE | FreeSolv NLPD | Photoswitch RMSE | Photoswitch NLPD |
+|---:|---:|---:|---:|---:|---:|
+| 0.2 | | 1.718 | 0.444 | 32.28 | 0.696 |
+| 0.6 | 0.660 | 1.473 | 0.322 | 26.39 | 0.468 |
+| 1.0 | 0.649 | 1.352 | 0.270 | 23.90 | 0.382 |
+| 1.2 | | **1.340** | **0.269** | 23.22 | 0.358 |
+| 1.4 | 0.659* | 1.382* | 0.322* | 22.59 | 0.335 |
+| 1.6 | | 1.429* | 1.874* | 22.15 | 0.318 |
+| 2.0 | | 1.494* | 0.574* | **21.54** | 0.294 |
+| 2.4 | | 1.555* | 0.921* | 21.67 | 0.289 |
+| 2.8 | | 1.556* | 1.912* | 21.76 | **0.286** |
+
+\* not of negative type. Full table with standard errors: `python scripts/plot_epsilon_sweep.py docs/epsilon_sweep out.png`.
 
 ## Notes
 
 - **Positive semidefiniteness.** $\exp(-d^{p'}/\ell)$ is positive
   semidefinite for every $\ell$ when $d^{p'}$ is of negative type
   (Schoenberg). Graph GOSPA is not of negative type in general, but it can be
-  on a given dataset: on FreeSolv with $c=3$, $p=2$, $p'=1$ it is for
-  $\epsilon \le 1.2$ and it is not for $\epsilon \ge 1.6$.
+  on a given dataset. With $c=3$, $p=2$, $p'=1$ it is for $\epsilon \le 1.2$
+  on FreeSolv, $\epsilon \le 1.0$ on ESOL, and every tested $\epsilon \le 2.8$
+  on Photoswitch.
   `negative_type_violation(D)` checks a distance matrix. The benchmark script
   skips values of $\epsilon$ that fail the check (`--allow-indefinite` keeps
   them). If a fit's covariance matrix is not positive definite,
@@ -116,10 +161,13 @@ $\epsilon$ by a grid search over [0, 3] and trained with Adam.
   `graphgospa_gp/graph_gospa_lp.py` is a copy of the
   implementation in
   [The-graph-GOSPA-metric](https://github.com/JinhaoGu/The-graph-GOSPA-metric).
-- **Fitting.** Both backends fit $\lambda$, $\ell$, a constant mean and the
-  noise variance (lower bound $10^{-4}$ on standardised targets) with SciPy's
-  L-BFGS-B, so they give the same result. The lengthscale starts at the median
+- **Fitting.** All backends fit $\lambda$, $\ell$, a constant mean and the
+  noise variance (lower bound $10^{-4}$ on standardised targets) with the same
+  softplus parametrisation and the same start: the lengthscale at the median
   of $d^{p'}$ over the training pairs, $\lambda$ and the noise variance at 1.
+  GPyTorch and GPflow use SciPy's L-BFGS-B; the PyTorch backend uses
+  `torch.optim.LBFGS`. Hyperparameters whose covariance matrix is not positive
+  definite get a large loss, so the line search steps back from them.
   `optimizer="adam"` uses Adam instead.
 
 ## Citation
