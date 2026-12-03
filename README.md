@@ -115,13 +115,16 @@ standardised targets.
 | ESOL | 0.651 ± 0.010 | 0.489 ± 0.006 | 0.902 ± 0.003 | 0.232 ± 0.036 | 1.0 (19), 0.6 (1) |
 | FreeSolv | 1.340 ± 0.067 | 0.885 ± 0.021 | 0.878 ± 0.011 | 0.269 ± 0.038 | 1.2 (20) |
 | Photoswitch | 21.89 ± 0.77 | 14.30 ± 0.34 | 0.886 ± 0.007 | 0.285 ± 0.023 | 3.2 (15), 2.8 (3), 2.4 (1), 3.6 (1) |
-| Lipophilicity* | 0.720 ± 0.006 | 0.534 ± 0.004 | 0.638 ± 0.005 | 0.856 ± 0.010 | 1.0 only |
+| Lipophilicity* | 0.720 ± 0.006 | 0.534 ± 0.004 | 0.638 ± 0.005 | 0.856 ± 0.010 | 1.0 (20) |
 
-\* Lipophilicity: one value, $\epsilon = 1.0$, distances from the PDHG solver
+\* Lipophilicity: $\epsilon \in \{0.6, 1.0\}$, distances from the PDHG solver
 (`--solver pdhg`, `tol=1e-3`), PyTorch backend
-([`docs/results`](docs/results)). Its matrix has a negative-type violation of
-$5.8 \times 10^{-6}$, so the run used `--allow-indefinite`; all 20 fits were
-positive definite and no predictive variance was clipped. The violation comes
+([`docs/results`](docs/results)). $\epsilon = 1.0$ has the higher likelihood
+and the lower test RMSE on every split ($\epsilon = 0.6$ alone: RMSE
+0.741 ± 0.006, NLPD 0.887 ± 0.010). Neither matrix is quite of negative type
+(violation $1.6 \times 10^{-6}$ at 0.6, $5.8 \times 10^{-6}$ at 1.0), so the
+runs used `--allow-indefinite`; all 40 fits were positive definite (at 1.0
+no predictive variance was clipped). At $\epsilon = 1.0$ the violation comes
 from one eigenvalue of $-J D J/2$ ($-0.080$, against a largest of 1983).
 Replacing the 20 rows that carry most of its eigenvector by exact HiGHS
 values (PDHG error on them at most $5 \times 10^{-4}$) leaves it unchanged,
