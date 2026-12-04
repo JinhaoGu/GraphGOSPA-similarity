@@ -56,8 +56,9 @@ this $\epsilon$ on all 4200 molecules. Random subsets of 300 to 500 molecules
 are of negative type.
 
 The PyTorch, GPyTorch and GPflow backends give the same numbers on every split.
-For comparison, [1] reports RMSE 0.66 ± 0.01 (ESOL), 1.37 ± 0.05 (FreeSolv)
-and 21.44 ± 0.68 (Photoswitch), and NLPD 0.30, 0.27 and 0.33.
+For comparison, [1] reports RMSE 0.66 ± 0.01 (ESOL), 1.37 ± 0.05 (FreeSolv),
+0.70 ± 0.03 (Lipophilicity) and 21.44 ± 0.68 (Photoswitch), with Adam
+(learning rate 0.001, 2000 iterations) instead of L-BFGS.
 
 ## Effect of $\epsilon$
 

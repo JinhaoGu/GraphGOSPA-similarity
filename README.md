@@ -8,27 +8,39 @@ metric [2]. The repository has three implementations of the same model:
 
 ## The paper
 
-GPs suit small datasets and give uncertainty estimates, but they need a kernel
-on the inputs. Molecules are graphs of different sizes, so vector kernels such
-as the RBF kernel do not apply directly. Common graph kernels either compare
-features extracted from the graphs, which can lose information, or build on
-the graph edit distance, which is NP-hard to compute.
+GPs suit small datasets and quantify uncertainty, but they need a kernel for
+their inputs. For graphs there are three usual choices: diffusion kernels on a
+graph metric such as the graph edit distance (GED), which are expensive;
+transformations of the GED, which is NP-hard to compute; and kernels on
+features extracted from the graphs (random walk, Weisfeiler-Lehman), which can
+lose information.
 
-The paper builds the similarity on the graph GOSPA metric instead. Graph GOSPA
-finds an optimal assignment between the nodes of two graphs. It penalises
-node attribute errors for assigned nodes, unassigned nodes and edge
-mismatches. The similarity function is
+The paper proposes a similarity function based on the graph GOSPA metric [2],
+a metric for graphs of different sizes. Graph GOSPA finds an optimal
+assignment between the nodes of two graphs and penalises node attribute errors
+for assigned nodes, the number of unassigned nodes and the number of edge
+mismatches. Its LP relaxation is also a metric and is computed in polynomial
+time. The similarity function is
 
 $$k(X, Y) = \lambda \exp\left(-\frac{d_p^{(c,\epsilon)}(X, Y)^{p'}}{\ell}\right)$$
 
-where $d_p^{(c,\epsilon)}$ is the LP relaxation of graph GOSPA, which is a
-metric and is computed in polynomial time. The similarity splits into the
-three cost components, so it shows why two molecules are similar or not. The
-GP uses it as its kernel to predict molecular properties.
+For $p' = p$ it splits into a product of similarities for node attributes,
+unassigned nodes and edges, so it shows in which aspect two graphs are similar
+or different. The function is not positive semidefinite in general; during
+training, hyperparameters that give a covariance matrix that is not positive
+definite are discarded.
 
-Parameters as in the paper: $c=3$, $p=2$, $p'=1$; the node attribute is the
-atom type; $\epsilon$ is chosen by the marginal likelihood on a grid; $\lambda$
-and $\ell$ are fitted by the GP.
+Experiments: molecular property prediction on ESOL, FreeSolv, Lipophilicity,
+Photoswitch and a 2000-molecule subset of QM8 (6 properties), against GPs with
+Tanimoto, subsequence string (SSK), Weisfeiler-Lehman and four other graph
+kernels. The graph GOSPA GP is best in RMSE on ESOL, Lipophilicity and
+Photoswitch, second on FreeSolv, and best among the graph-input kernels on QM8.
+
+Settings in the paper: $c = 3$, $p = 2$, $p' = 1$; node attribute = atom type
+with base metric $d(x, y) = 0$ if $x = y$ and $c$ otherwise; $\epsilon$ chosen
+by the marginal likelihood on a grid over $[0, 3]$ with step 0.2; $\ell$ and
+$\lambda$ fitted with Adam (learning rate 0.001, 2000 iterations, both
+initialised at 1); 20 random 80/20 splits.
 
 ## Install
 
